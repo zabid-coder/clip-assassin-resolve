@@ -81,6 +81,11 @@ class MasterIngestRequest(BaseModel):
     master_folder_path: str
 
 
+class IngestScanRequest(BaseModel):
+    master_folder_path: str
+    separate_stills: bool = True
+
+
 class CreateMasterFolderRequest(BaseModel):
     parent_dir: str
     project_name: str
@@ -278,6 +283,35 @@ def execute_add_adjustment(req: Optional[AdjustmentLayerRequest] = None):
 def execute_export_shotlist(req: ShotlistRequest):
     success, msg = runtime.engine.export_shotlist_doc(req.format, req.target_path, req.template_path)
     return StandardResponse(success=success, message=msg)
+
+
+@router.post("/ingest/scan")
+def scan_ingest_folder(req: IngestScanRequest):
+    from services.ingest_plan import plan_ingest
+
+    plan = plan_ingest(req.master_folder_path, separate_stills=req.separate_stills)
+    ws = runtime.get_workspace_snapshot(non_blocking=True, lock_timeout=0.2)
+    return {
+        "success": True,
+        "root": plan["root"],
+        "fingerprint": plan["fingerprint"],
+        "file_count": plan["file_count"],
+        "audio_count": plan["audio_count"],
+        "total_bytes": plan["total_bytes"],
+        "groups": [
+            {
+                "id": g["id"],
+                "folder": g["folder"],
+                "timeline": g["timeline"],
+                "file_count": g["file_count"],
+                "total_bytes": g["total_bytes"],
+                "suggested_color": g["suggested_color"],
+            }
+            for g in plan["groups"]
+        ],
+        "assets": plan["assets"],
+        "active_project": ws.get("context", {}).get("project", ""),
+    }
 
 
 @router.post("/master_ingest", response_model=StandardResponse)

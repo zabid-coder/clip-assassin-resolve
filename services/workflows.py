@@ -76,8 +76,31 @@ class Shotlist(BaseModel):
     template_path: str = ""
 
 
+class IngestGroupOverride(BaseModel):
+    id: str
+    enabled: bool = True
+    timeline: str = ""
+    create_timeline: bool = True
+    color: str = ""
+
+
 class Ingest(BaseModel):
     master_folder_path: str
+    target_mode: Literal["new_project", "current_project"] = "new_project"
+    fps: str = ""
+    resolution: str = "match"
+    separate_stills: bool = True
+    auto_color_clips: bool = True
+    create_main_edit: bool = False
+    include_assets: dict[str, bool] = Field(default_factory=lambda: {
+        "bg_music": True,
+        "voiceover": True,
+        "sfx": True,
+        "logos": True,
+        "stills": True,
+        "nested_audio": True,
+    })
+    group_overrides: list[IngestGroupOverride] = Field(default_factory=list)
 
 
 class Reframe(BaseModel):
@@ -273,13 +296,35 @@ def preview(engine, operation, payload):
         from services.ingest_plan import plan_ingest
 
         try:
-            plan = plan_ingest(payload["master_folder_path"])
+            plan = plan_ingest(payload["master_folder_path"], separate_stills=payload.get("separate_stills", True))
             source["ingest_fingerprint"] = plan["fingerprint"]
-            if not plan["groups"]:
-                errors.append("No supported footage found. No project will be created.")
-            details.append(f"{len(plan['groups'])} individual timelines · {plan['file_count']} footage files · {plan['audio_count']} separate audio files")
-            details.extend(f"{g['folder']} → {g['timeline']} ({len(g['files'])} files)" for g in plan["groups"])
-            warnings.append("Creates a new Resolve project and switches to it. Media stays in its existing location. Camera storage folders stay together; review every grouping before running.")
+            overrides = {o["id"]: o for o in payload.get("group_overrides", [])}
+            enabled_groups = [g for g in plan["groups"] if overrides.get(g["id"], {}).get("enabled", True)]
+            include_assets = payload.get("include_assets") or {}
+            asset_count = (
+                (plan["assets"]["bg_music"]["count"] if include_assets.get("bg_music", True) else 0)
+                + (plan["assets"]["voiceover"]["count"] if include_assets.get("voiceover", True) else 0)
+                + (plan["assets"]["sfx"]["count"] if include_assets.get("sfx", True) else 0)
+                + (plan["assets"]["logos"]["count"] if include_assets.get("logos", True) else 0)
+                + (plan["assets"]["stills"]["count"] if include_assets.get("stills", True) else 0)
+                + (plan["assets"]["nested_audio"]["count"] if include_assets.get("nested_audio", True) else 0)
+            )
+            if not enabled_groups and asset_count == 0:
+                errors.append("No supported footage or assets selected. Nothing will be imported.")
+            if payload.get("target_mode") == "current_project" and not source.get("project"):
+                errors.append("Open a Resolve project first for Incremental Current-Project Ingest, or switch to New Project.")
+            mode_str = f"Current Project ({source.get('project')})" if payload.get("target_mode") == "current_project" else "New Versioned Project"
+            details.append(f"Target: {mode_str} · {len(enabled_groups)} footage groups · {plan['file_count']} footage files · {asset_count} studio asset files")
+            for g in enabled_groups:
+                ov = overrides.get(g["id"], {})
+                tl_label = (ov.get("timeline") or g["timeline"]) if ov.get("create_timeline", True) else "Bin only (no timeline)"
+                details.append(f"{g['folder']} → {tl_label} ({g['file_count']} files)")
+            if payload.get("create_main_edit"):
+                details.append("Will also create and activate empty '01_MAIN_EDIT' timeline")
+            if payload.get("target_mode") == "current_project":
+                warnings.append("Imports new media into your currently open Resolve project and skips duplicate file paths.")
+            else:
+                warnings.append("Creates a new Resolve project and switches to it. Media stays in its existing location.")
         except (ValueError, OSError) as exc:
             errors.append(str(exc))
     if operation == "library_install":
@@ -434,11 +479,16 @@ def runner(engine):
         if operation == "master_ingest":
             from services.ingest_plan import plan_ingest
 
-            plan = plan_ingest(payload["master_folder_path"])
+            plan = plan_ingest(payload["master_folder_path"], separate_stills=payload.get("separate_stills", True))
             if source.get("ingest_fingerprint") and source.get("ingest_fingerprint") != plan["fingerprint"]:
                 raise ValueError("Footage folders changed after review. Review Auto Ingest again.")
             context.update(10, "Running " + LABELS[operation])
-            success, message = engine.run_master_ingest(payload["master_folder_path"], plan=plan, lock=native_lock)
+            success, message = engine.run_master_ingest(
+                payload["master_folder_path"],
+                plan=plan,
+                lock=native_lock,
+                options=payload,
+            )
             if not success and context.manager.events[context.id].is_set():
                 raise JobCancelled(message)
             with native_lock:

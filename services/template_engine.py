@@ -109,13 +109,27 @@ class TemplateEngine:
                 if not self.evaluate_condition(node.condition, scope): return
                 scopes = [scope]
                 if node.loop_variable:
-                    count = node.loop_end if node.loop_end is not None else scope.get(node.loop_variable, 1)
-                    count = int(count)
-                    if count < node.loop_start or count - node.loop_start >= 1000:
-                        raise ValueError('Loops must create between 1 and 1000 items')
-                    scopes = [{**scope, node.loop_index or node.loop_variable: i} for i in range(node.loop_start, count + 1)]
+                    raw_loop = node.loop_end if node.loop_end is not None else scope.get(node.loop_variable, 1)
+                    # Support comma-separated list loops (e.g. camera_names = "FX3, Drone, Handicam")
+                    if isinstance(raw_loop, str) and not raw_loop.strip().lstrip("-").isdigit():
+                        items_list = [part.strip() for part in raw_loop.split(",") if part.strip()]
+                        if not items_list:
+                            items_list = ["Camera A"]
+                        if len(items_list) > 1000:
+                            raise ValueError("Loops must create between 1 and 1000 items")
+                        scopes = [{**scope, node.loop_index or node.loop_variable: val} for val in items_list]
+                    else:
+                        count = int(raw_loop)
+                        if count < node.loop_start or count - node.loop_start >= 1000:
+                            raise ValueError("Loops must create between 1 and 1000 items")
+                        scopes = [
+                            {**scope, node.loop_index or node.loop_variable: i}
+                            for i in range(node.loop_start, count + 1)
+                        ]
                 for local in scopes:
                     name = self.substitute_variables(node.name, local)
+                    if node.type == "folder":
+                        name = re.sub(r"_{2,}", "_", name).strip("_ ")
                     if not name or name in ('.', '..') or any(c in name for c in '/\\\0'):
                         raise ValueError(f'Invalid folder/file name: {name!r}')
                     path = (parent / name).resolve()

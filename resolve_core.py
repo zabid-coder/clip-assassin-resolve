@@ -464,10 +464,10 @@ class ResolveConnection:
         except Exception as e:
             return False, f"Error switching timeline: {e}"
 
-    def run_master_ingest(self, master_folder_path: str, plan=None, lock=None):
-        """Automate project creation, Media Pool bin setup, and Timeline generation from Master Folder"""
+    def run_master_ingest(self, master_folder_path: str, plan=None, lock=None, options=None):
+        """Automate project creation/incremental ingest, Media Pool bin setup, and Timeline generation"""
         from modules import master_ingest
-        return master_ingest.process_master_ingest(self, master_folder_path, plan=plan, lock=lock)
+        return master_ingest.process_master_ingest(self, master_folder_path, plan=plan, lock=lock, options=options)
 
     def run_create_master_folder(self, parent_dir: str, project_name: str, client_name: str = "", project_type: str = "Standard Video", custom_date: str = ""):
         """Create a Post Haste style standardized Master Folder template on disk"""

@@ -7,6 +7,150 @@ from models.ingest_template import (
 )
 
 
+def create_studio_master_template() -> IngestTemplate:
+    """Default 11-folder Studio Master Production template with smart Raw Footages layouts."""
+    return IngestTemplate(
+        id="studio-master-v1",
+        name="Studio Master Production (Default)",
+        description="Standard 11-folder studio production structure with flexible Raw Footages camera/day/card layouts",
+        version="3.1",
+        author="Clip Assassin",
+        category="Studio Master",
+        tags=["default", "studio", "davinci", "production", "master"],
+        parameters=[
+            TemplateParameter(
+                name="raw_layout",
+                label="Raw Footages Layout",
+                type=ParameterType.SELECT,
+                options=["Cards", "Multi-Camera", "Days + Cameras"],
+                default="Cards",
+                required=True,
+            ),
+            TemplateParameter(
+                name="shoot_days",
+                label="Shoot Days (for Days + Cameras)",
+                type=ParameterType.NUMBER,
+                min_value=1,
+                max_value=30,
+                default="1",
+                required=False,
+            ),
+            TemplateParameter(
+                name="camera_names",
+                label="Camera Names (comma separated)",
+                type=ParameterType.TEXT,
+                default="FX3, Drone, Handicam",
+                required=False,
+            ),
+            TemplateParameter(
+                name="cards_per_camera",
+                label="Cards per Camera / Shoot",
+                type=ParameterType.NUMBER,
+                min_value=1,
+                max_value=20,
+                default="2",
+                required=False,
+            ),
+            TemplateParameter(
+                name="include_sfx",
+                label="Include SFX Folder",
+                type=ParameterType.BOOLEAN,
+                default="false",
+                required=False,
+            ),
+            TemplateParameter(
+                name="include_export_subfolders",
+                label="Include Export/Drafts & Final",
+                type=ParameterType.BOOLEAN,
+                default="false",
+                required=False,
+            ),
+        ],
+        structure=[
+            FolderNode(
+                name="{date}_{client}_{project}",
+                type="folder",
+                children=[
+                    FolderNode(name="After Effects", type="folder"),
+                    FolderNode(name="BG Music", type="folder"),
+                    FolderNode(name="Davinci Resolve Database", type="folder"),
+                    FolderNode(
+                        name="Export",
+                        type="folder",
+                        children=[
+                            FolderNode(name="Drafts", type="folder", condition="include_export_subfolders == True"),
+                            FolderNode(name="Final", type="folder", condition="include_export_subfolders == True"),
+                        ],
+                    ),
+                    FolderNode(name="FCPX", type="folder"),
+                    FolderNode(name="Illustrator", type="folder"),
+                    FolderNode(name="Logo", type="folder"),
+                    FolderNode(name="Photoshop", type="folder"),
+                    FolderNode(name="Production Documents", type="folder"),
+                    FolderNode(
+                        name="Raw Footages",
+                        type="folder",
+                        children=[
+                            FolderNode(
+                                name="Card {card:02d}",
+                                type="folder",
+                                condition="raw_layout == 'Cards'",
+                                loop_variable="cards_per_camera",
+                                loop_index="card",
+                                loop_start=1,
+                            ),
+                            FolderNode(
+                                name="{cam}",
+                                type="folder",
+                                condition="raw_layout == 'Multi-Camera'",
+                                loop_variable="camera_names",
+                                loop_index="cam",
+                                children=[
+                                    FolderNode(
+                                        name="Card {card:02d}",
+                                        type="folder",
+                                        loop_variable="cards_per_camera",
+                                        loop_index="card",
+                                        loop_start=1,
+                                    )
+                                ],
+                            ),
+                            FolderNode(
+                                name="Day {day:02d}",
+                                type="folder",
+                                condition="raw_layout == 'Days + Cameras'",
+                                loop_variable="shoot_days",
+                                loop_index="day",
+                                loop_start=1,
+                                children=[
+                                    FolderNode(
+                                        name="{cam}",
+                                        type="folder",
+                                        loop_variable="camera_names",
+                                        loop_index="cam",
+                                        children=[
+                                            FolderNode(
+                                                name="Card {card:02d}",
+                                                type="folder",
+                                                loop_variable="cards_per_camera",
+                                                loop_index="card",
+                                                loop_start=1,
+                                            )
+                                        ],
+                                    ),
+                                    FolderNode(name="Audio", type="folder"),
+                                ],
+                            ),
+                        ],
+                    ),
+                    FolderNode(name="Voiceover", type="folder"),
+                    FolderNode(name="SFX", type="folder", condition="include_sfx == True"),
+                ],
+            )
+        ],
+    )
+
+
 def create_social_media_template() -> IngestTemplate:
     """Social Media Content Template"""
     return IngestTemplate(
@@ -501,11 +645,12 @@ def create_film_production_template() -> IngestTemplate:
     )
 
 
-# Registry of all built-in templates
+# Registry of all built-in templates (Studio Master Production is #1 default)
 BUILTIN_TEMPLATES = [
+    create_studio_master_template(),
     create_social_media_template(),
     create_commercial_template(),
-    create_film_production_template()
+    create_film_production_template(),
 ]
 
 
