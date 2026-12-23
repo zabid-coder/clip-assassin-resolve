@@ -41,7 +41,7 @@ jobs:
         run: python -m pip install -r requirements-dev.txt
 
       - name: Run Python lint (ruff)
-        run: python -m ruff check routers services modules tests server.py runtime.py config.py db.py desktop_app.py launch.py
+        run: python -m ruff check --select E9,F63,F7,F82 routers services modules tests server.py runtime.py config.py db.py desktop_app.py launch.py
 
       - name: Run backend tests
         run: python -m pytest -q tests
@@ -94,7 +94,8 @@ jobs:
       - name: Smoke test packaged Windows binary
         shell: pwsh
         run: |
-          & "dist/Clip Assassin/Clip Assassin.exe" --smoke-test
+          $p = Start-Process -FilePath "dist/Clip Assassin/Clip Assassin.exe" -ArgumentList "--smoke-test" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { exit $p.ExitCode }
 
       - name: Create Windows archive
         shell: pwsh

@@ -3,6 +3,9 @@
 import sys
 from PyInstaller.utils.hooks import collect_all
 
+if SPECPATH not in sys.path:
+    sys.path.insert(0, SPECPATH)
+
 from config import APP_VERSION
 
 datas = [

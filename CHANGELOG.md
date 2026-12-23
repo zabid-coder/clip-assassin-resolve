@@ -16,8 +16,11 @@ Notable changes to Clip Assassin are recorded here. This file follows the Keep a
   - Full 16 DaVinci Resolve marker colors in BadWords Cleaner.
   - Configurable Silence Remover export timeout (`30–3600s`).
 - **Live Timeline HUD & Deliver Render Queue Monitor:** Added live Timecode, FPS, and Clip Count HUD in the header and wired Resolve's Deliver Render Queue (`/api/render_status`) directly into Export.
+- **Master Ingest Pro (11-Folder Studio Default & Interactive Auto Ingest):**
+  - Added `Studio Master Production (Default)` (`studio-master-v1`) as the #1 built-in preset matching the 11-folder studio layout (`After Effects`, `BG Music`, `Davinci Resolve Database`, `Export`, `FCPX`, `Illustrator`, `Logo`, `Photoshop`, `Production Documents`, `Raw Footages`, `Voiceover`) with flexible `Cards` / `Multi-Camera` / `Days + Cameras` layouts, comma-separated camera names, optional `SFX` and `Export/Drafts & Final`, clean optional `{client}` naming, and live debounced preview.
+  - Added Interactive Auto Ingest Planner (`POST /api/ingest/scan`) with per-group toggles, editable timeline names, Timeline vs Bin-Only switching, camera clip colors, smart studio asset routing (`BG Music`, `Voiceover`, `SFX`, `Logos & Graphics`, `Stills & Photos`, nested recorder `Audio`), New Project vs Incremental Current-Project ingest with duplicate path skipping, FPS/Resolution presets, and optional `01_MAIN_EDIT` timeline creation.
 - **Native Desktop Bridge:** Added `window.pywebview.api.browse` native file dialogs, persistent WebView storage (`private_mode=False`), dynamic localhost port allocation, and `--smoke-test` binary verification mode.
-- **Frontend Test Suite & Multi-OS CI:** Added Vitest + Testing Library tests and expanded backend tests (67+ tests) running across Ubuntu, macOS, and Windows in CI.
+- **Frontend Test Suite & Multi-OS CI:** Added Vitest + Testing Library tests (8 tests) and expanded backend tests (71 tests) running across Ubuntu, macOS, and Windows in CI.
 
 ### Fixed
 

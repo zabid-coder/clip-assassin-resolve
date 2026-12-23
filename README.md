@@ -24,8 +24,8 @@ It runs on your machine and talks to Resolve through its scripting API. Your med
   <strong>12 bundled Resolve packages</strong> &nbsp;·&nbsp;
   <strong>547 library entries</strong> &nbsp;·&nbsp;
   <strong>20 guided editing &amp; export tools</strong> &nbsp;·&nbsp;
-  <strong>67 passing backend tests</strong> &nbsp;·&nbsp;
-  <strong>7 passing frontend tests</strong>
+  <strong>71 passing backend tests</strong> &nbsp;·&nbsp;
+  <strong>8 passing frontend tests</strong>
 </div>
 
 ## What you can do
@@ -152,7 +152,7 @@ npm --prefix frontend run build
 npm --prefix frontend run lint
 ```
 
-The current project test suite has **67 passing backend tests** and **7 passing frontend tests**. Frontend build and lint also pass in the release checkout. The CI workflow runs those checks across Ubuntu, macOS, and Windows on pushes and pull requests; release tags additionally build and smoke-test macOS and Windows archives.
+The current project test suite has **71 passing backend tests** and **8 passing frontend tests**. Frontend build and lint also pass in the release checkout. The CI workflow runs those checks across Ubuntu, macOS, and Windows on pushes and pull requests; release tags additionally build and smoke-test macOS and Windows archives.
 
 ## Scope and safety notes
 
