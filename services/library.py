@@ -43,7 +43,14 @@ def _read_json(path, default):
 
 
 def _save_json(path, value):
-    temp=path.with_suffix('.tmp');temp.write_text(json.dumps(value,indent=2,ensure_ascii=False),encoding='utf-8');os.chmod(temp,0o600);temp.replace(path)
+    temp=path.with_name(f'.{path.name}.{uuid4().hex}.tmp')
+    try:
+        temp.write_text(json.dumps(value,indent=2,ensure_ascii=False),encoding='utf-8')
+        try: os.chmod(temp,0o600)
+        except OSError: pass
+        temp.replace(path)
+    finally:
+        temp.unlink(missing_ok=True)
 
 
 def packages():
@@ -255,17 +262,18 @@ def uninstall(package_id):
 def scan_folder(directory):
     source=Path(directory).expanduser().resolve()
     if not source.is_dir(): raise ValueError('Choose an existing library folder')
-    custom=_read_json(state_dir()/'catalog.json',{'packages':[]})['packages']
-    known={p['sha256'] for p in packages()};added=[]
-    for path in sorted(source.rglob('*.drfx')):
-        if '__MACOSX' in path.parts or path.name.startswith('._') or not zipfile.is_zipfile(path):continue
-        digest=sha(path)
-        if digest in known:continue
-        entries=archive_entries(path)
-        package={'id':'user-'+digest[:16],'name':path.stem,'file':str(path),'sha256':digest,'bytes':path.stat().st_size,
-          'categories':sorted({r.parts[2] for _,r,_,_ in entries}),'template_count':sum(e[0].endswith('.setting') for e in entries),
-          'locations':sorted({' → '.join(['Effects Library']+r.parts[2:-1]) for _,r,_,_ in entries if r.suffix=='.setting'})[:12],
-          'fonts':[],'notes':[],'dependencies':[],'preview':None,'bundled':False}
-        custom.append(package);added.append(package['id']);known.add(digest)
-    _save_json(state_dir()/'catalog.json',{'packages':custom})
+    with _lock:
+        custom=_read_json(state_dir()/'catalog.json',{'packages':[]})['packages']
+        known={p['sha256'] for p in packages()};added=[]
+        for path in sorted(source.rglob('*.drfx')):
+            if '__MACOSX' in path.parts or path.name.startswith('._') or not zipfile.is_zipfile(path):continue
+            digest=sha(path)
+            if digest in known:continue
+            entries=archive_entries(path)
+            package={'id':'user-'+digest[:16],'name':path.stem,'file':str(path),'sha256':digest,'bytes':path.stat().st_size,
+              'categories':sorted({r.parts[2] for _,r,_,_ in entries}),'template_count':sum(e[0].endswith('.setting') for e in entries),
+              'locations':sorted({' → '.join(['Effects Library']+r.parts[2:-1]) for _,r,_,_ in entries if r.suffix=='.setting'})[:12],
+              'fonts':[],'notes':[],'dependencies':[],'preview':None,'bundled':False}
+            custom.append(package);added.append(package['id']);known.add(digest)
+        _save_json(state_dir()/'catalog.json',{'packages':custom})
     return {'success':True,'message':f'Added {len(added)} new packages; duplicate packages skipped.','added':added}

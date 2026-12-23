@@ -18,16 +18,28 @@ _oauth_lock=threading.Lock()
 def available(module): return importlib.util.find_spec(module) is not None
 
 
+def _set_oauth_state(state, message):
+    with _oauth_lock:
+        _oauth.update(state=state, message=message)
+
+
+def _get_oauth_state():
+    with _oauth_lock:
+        return dict(_oauth)
+
+
 def credential(name, value=None, delete=False):
     if not available('keyring'):
-        if value is not None: raise ValueError('Install keyring to save credentials securely: python -m pip install keyring')
-        return os.environ.get('OPENAI_API_KEY','') if name=='openai_key' else ''
+        if value is not None and not delete:
+            raise ValueError('Install keyring to save credentials securely: python -m pip install keyring')
+        return os.environ.get('OPENAI_API_KEY','') if name=='openai_key' and not delete else ''
     import keyring
+    if delete or value == '':
+        try: keyring.delete_password(SERVICE,name)
+        except Exception: pass
+        return ''
     if value is not None:
-        if value: keyring.set_password(SERVICE,name,value)
-        else:
-            try: keyring.delete_password(SERVICE,name)
-            except keyring.errors.PasswordDeleteError: pass
+        keyring.set_password(SERVICE,name,value)
     try: return keyring.get_password(SERVICE,name) or (os.environ.get('OPENAI_API_KEY','') if name=='openai_key' else '')
     except Exception:
         if value is not None: raise
@@ -35,11 +47,19 @@ def credential(name, value=None, delete=False):
 
 
 def status():
+    has_openai = bool(credential('openai_key')) or bool(os.environ.get('OPENAI_API_KEY'))
+    has_yt_token = bool(db.get_setting('youtube_token_saved')) and (bool(credential('youtube_token')) if available('keyring') else True)
     return {'success':True,'local_whisper':available('whisper'),'openai_sdk':available('openai'),
-        'secure_storage':available('keyring'),'openai_configured':bool(db.get_setting('openai_key_saved')) or bool(os.environ.get('OPENAI_API_KEY')),
+        'secure_storage':available('keyring'),'openai_configured':has_openai,
         'google_sdk':available('google_auth_oauthlib'),'youtube_configured':bool(db.get_setting('youtube_client_id')),
-        'youtube_connected':bool(db.get_setting('youtube_token_saved')),'oauth':dict(_oauth),
+        'youtube_connected':has_yt_token,'oauth':_get_oauth_state(),
         'whisper_model':db.get_setting('whisper_model','base')}
+
+
+def clear_openai_key():
+    credential('openai_key', delete=True)
+    db.set_setting('openai_key_saved', '')
+    return {'success':True,'message':'Saved OpenAI API key removed from this device.'}
 
 
 def configure(values):
@@ -69,17 +89,17 @@ def start_youtube_oauth():
             auth=flow.run_local_server(host='127.0.0.1',port=0,open_browser=True,timeout_seconds=180,
                                       success_message='YouTube is connected. Return to Clip Assassin.')
             credential('youtube_token',auth.to_json());db.set_setting('youtube_token_saved','true')
-            _oauth.update(state='connected',message='YouTube connected. Uploads start only when you choose Upload.')
+            _set_oauth_state('connected','YouTube connected. Uploads start only when you choose Upload.')
         except Exception:
-            _oauth.update(state='failed',message='YouTube sign-in did not finish. Check the Desktop OAuth client and try again.')
+            _set_oauth_state('failed','YouTube sign-in did not finish. Check the Desktop OAuth client and try again.')
     threading.Thread(target=connect,daemon=True).start()
-    return {'success':True,'message':_oauth['message']}
+    return {'success':True,'message':_get_oauth_state()['message']}
 
 
 def disconnect_youtube():
-    credential('youtube_token','')
+    credential('youtube_token', delete=True)
     db.set_setting('youtube_token_saved','')
-    _oauth.update(state='disconnected',message='YouTube disconnected from Clip Assassin.')
+    _set_oauth_state('disconnected','YouTube disconnected from Clip Assassin.')
     return {'success':True,'message':'Saved YouTube tokens removed from this device.'}
 
 
