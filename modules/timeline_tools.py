@@ -150,39 +150,42 @@ def apply_watermark_track(
         if end_frame <= start_frame:
             return False, "Timeline is empty."
 
-        # Determine still duration once and build batch append list
-        still_frames = 0
-        try:
-            props = watermark_mpi.GetClipProperty() or {}
-            still_frames = int(float(props.get("Frames") or 0))
-        except Exception:
-            still_frames = 0
-        fps = float(timeline.GetSetting("timelineFrameRate") or 30.0)
-        chunk_frames = still_frames if still_frames > 0 else max(1, int(round(fps * 5)))
-
-        descriptors = []
-        cursor = start_frame
-        while cursor < end_frame:
-            seg_len = min(chunk_frames, end_frame - cursor)
-            descriptors.append({
-                "mediaPoolItem": watermark_mpi,
-                "startFrame": 0,
-                "endFrame": seg_len,
-                "trackIndex": top_track,
-                "recordFrame": cursor,
-            })
-            cursor += seg_len
-
+        # Probe first append to learn Resolve's actual still duration (e.g. 5s = 120f @ 24fps)
         all_appended_items = []
-        # Append in batches of 50 to avoid excessive IPC roundtrips while respecting Resolve limits
-        for idx in range(0, len(descriptors), 50):
-            batch = descriptors[idx:idx + 50]
-            appended = core.media_pool.AppendToTimeline(batch)
-            if not appended:
-                break
-            all_appended_items.extend(appended)
+        first_batch = core.media_pool.AppendToTimeline([{
+            "mediaPoolItem": watermark_mpi,
+            "startFrame": 0,
+            "endFrame": end_frame - start_frame,
+            "trackIndex": top_track,
+            "recordFrame": start_frame,
+        }]) or []
+        first_valid = [item for item in first_batch if item is not None]
+        all_appended_items.extend(first_valid)
+        first_dur = sum(int(item.GetDuration() or 0) for item in first_valid)
 
-        covered = sum(int(item.GetDuration()) for item in all_appended_items)
+        cursor = start_frame + first_dur
+        if first_dur > 0 and cursor < end_frame:
+            descriptors = []
+            while cursor < end_frame:
+                seg_len = min(first_dur, end_frame - cursor)
+                descriptors.append({
+                    "mediaPoolItem": watermark_mpi,
+                    "startFrame": 0,
+                    "endFrame": seg_len,
+                    "trackIndex": top_track,
+                    "recordFrame": cursor,
+                })
+                cursor += seg_len
+
+            for idx in range(0, len(descriptors), 50):
+                batch = descriptors[idx:idx + 50]
+                appended = core.media_pool.AppendToTimeline(batch) or []
+                valid = [item for item in appended if item is not None]
+                if not valid:
+                    break
+                all_appended_items.extend(valid)
+
+        covered = sum(int(item.GetDuration() or 0) for item in all_appended_items)
         if not all_appended_items or covered < (end_frame - start_frame):
             return False, "Watermark could not cover the full timeline. Inspect the new overlay track."
 

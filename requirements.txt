@@ -1,11 +1,10 @@
-# Clip Assassin v2.0.1 - Python Dependencies
+# Clip Assassin v3.0.0 - Runtime Python Dependencies
 
-# Core web stack
+# Core web & desktop shell
 fastapi>=0.110.0
 uvicorn>=0.28.0
 pydantic>=2.6.0
 pywebview>=5.0.0
-pyinstaller>=6.5.0
 
 # Silence detection (audio_tools.py)
 pydub>=0.25.1

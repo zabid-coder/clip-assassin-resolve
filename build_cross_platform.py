@@ -11,12 +11,15 @@ import subprocess
 import platform
 from pathlib import Path
 
+from config import APP_VERSION
+
 BASE_DIR = Path(__file__).parent.absolute()
 DIST_DIR = BASE_DIR / "dist"
 BUILD_DIR = BASE_DIR / "build"
 FRONTEND_DIR = BASE_DIR / "frontend"
 APP_NAME = "Clip Assassin"
-VERSION = "2.1.1"
+VERSION = APP_VERSION
+INNO_APP_ID = "{8E4C7A2F-9B31-4D5E-A1C2-6F0B9E3D4A12}"
 
 def check_system():
     """Check current system platform"""
@@ -76,71 +79,26 @@ def get_icon_path():
     return None
 
 def build_pyinstaller(system):
-    """Run PyInstaller to create executable"""
-    print("\n" + "="*60)
-    print("⚙️  Step 2: Running PyInstaller...")
-    print("="*60)
-    
-    sep = ";" if system == "Windows" else ":"
-    
-    # Base PyInstaller command
+    """Run PyInstaller using the single source-of-truth Clip Assassin.spec."""
+    print("\n" + "=" * 60)
+    print(f"⚙️  Step 2: Running PyInstaller for {system} (v{VERSION})...")
+    print("=" * 60)
+
+    spec_file = BASE_DIR / "Clip Assassin.spec"
     pyinstaller_cmd = [
         sys.executable, "-m", "PyInstaller",
         "--noconfirm",
         "--clean",
-        "--windowed",
-        f"--name={APP_NAME}",
-        f"--add-data=frontend/dist{sep}frontend/dist",
-        f"--add-data=presets{sep}presets",
-        f"--add-data=templates{sep}templates",
-        "--collect-all=webview",
-        "--collect-all=keyring",
-        "--collect-all=uvicorn",
-        "--collect-all=fastapi",
-        "--hidden-import=modules.master_ingest",
-        "--hidden-import=modules.audio_tools",
-        "--hidden-import=modules.export_tools",
-        "--hidden-import=modules.magic_tools",
-        "--hidden-import=modules.timeline_tools",
-        "--hidden-import=modules.utility_tools",
-        "--hidden-import=modules.badwords_tools",
-        "--hidden-import=resolve_core",
-        "--hidden-import=db",
-        "--hidden-import=config",
-        "--hidden-import=logger",
-        "--hidden-import=exceptions",
-        "--hidden-import=task_queue",
-        "--hidden-import=ai_integration",
-        "--hidden-import=plugin_system",
+        str(spec_file),
     ]
-    
-    # Add icon if available
-    icon_path = get_icon_path()
-    if icon_path:
-        pyinstaller_cmd.extend(["--icon", icon_path])
-    
-    # Platform-specific options
-    if system == "Darwin":
-        pyinstaller_cmd.extend([
-            "--osx-bundle-identifier=com.zabidstudio.clipassassin",
-            "--target-architecture=universal2"
-        ])
-    elif system == "Windows":
-        pyinstaller_cmd.extend([
-            "--add-binary=C:\\Windows\\System32\\msvcp140.dll;.",
-            "--version-file=version_info.txt"
-        ])
-    
-    # Add main script
-    pyinstaller_cmd.append("desktop_app.py")
-    
-    print(f"🔨 Running: {' '.join(pyinstaller_cmd[:5])}...")
+
+    print(f"🔨 Running: {' '.join(pyinstaller_cmd)}")
     result = subprocess.run(pyinstaller_cmd, cwd=BASE_DIR)
-    
+
     if result.returncode != 0:
         print("❌ PyInstaller build failed!")
         return False
-    
+
     print("✅ PyInstaller build completed!")
     return True
 
@@ -226,29 +184,24 @@ def create_windows_installer():
         print(f"❌ Executable not found at {exe_path}")
         return False
     
-    # Create ISS file for Inno Setup
-    iss_content = f"""
-[Setup]
-AppId={{{generate_guid()}}}
+    iss_content = f"""[Setup]
+AppId={{{INNO_APP_ID}}}
 AppName={APP_NAME}
 AppVersion={VERSION}
 AppPublisher=ZabidStudio
 DefaultDirName={{autopf}}\\{APP_NAME}
 DefaultGroupName={APP_NAME}
-OutputDir={DIST_DIR.absolute()}
-OutputBaseFilename={APP_NAME}_v{VERSION}_Setup
+OutputDir=dist
+OutputBaseFilename=Clip_Assassin_v{VERSION}_Setup
 Compression=lzma2/ultra64
 SolidCompression=yes
 WizardStyle=modern
-SetupIconFile={BASE_DIR / 'icon.ico'}
+SetupIconFile=icon.ico
 UninstallDisplayIcon={{app}}\\{APP_NAME}.exe
 
 [Files]
-Source: "{exe_path}"; DestDir: "{{app}}"
-Source: "{DIST_DIR / APP_NAME / '_internal\\*'}"; DestDir: "{{app}}\\_internal"; Flags: recursesubdirs
-Source: "{BASE_DIR / 'frontend/dist\\*'}"; DestDir: "{{app}}\\frontend/dist"; Flags: recursesubdirs
-Source: "{BASE_DIR / 'presets\\*'}"; DestDir: "{{app}}\\presets"; Flags: recursesubdirs
-Source: "{BASE_DIR / 'templates\\*'}"; DestDir: "{{app}}\\templates"; Flags: recursesubdirs
+Source: "dist\\{APP_NAME}\\{APP_NAME}.exe"; DestDir: "{{app}}"
+Source: "dist\\{APP_NAME}\\_internal\\*"; DestDir: "{{app}}\\_internal"; Flags: recursesubdirs
 
 [Icons]
 Name: "{{group}}\\{APP_NAME}"; Filename: "{{app}}\\{APP_NAME}.exe"

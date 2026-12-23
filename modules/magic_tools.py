@@ -59,6 +59,9 @@ def create_social_timeline(core, format="9:16"):
             return False, "Resolve rejected the custom resolution."
         for track in range(1, duplicate.GetTrackCount("video")+1):
             for item in duplicate.GetItemListInTrack("video", track) or []:
+                # Skip Fusion titles / generators that have no MediaPoolItem and don't support Scaling
+                if item.GetMediaPoolItem() is None:
+                    continue
                 if not item.SetProperty("Scaling", 3):
                     return False, f"Created '{name}', but Resolve rejected scale-to-crop on a clip."
         return True, f"Created '{name}' at {width} × {height}."

@@ -36,7 +36,7 @@ def test_watermark_passes_list_checks_add_track_and_applies_custom_transform(tmp
     item1.GetDuration.return_value = 150
     item2 = mock.Mock()
     item2.GetDuration.return_value = 150
-    core.media_pool.AppendToTimeline.return_value = [item1, item2]
+    core.media_pool.AppendToTimeline.side_effect = [[item1], [item2]]
 
     compound = mock.Mock()
     compound.SetProperty.return_value = True

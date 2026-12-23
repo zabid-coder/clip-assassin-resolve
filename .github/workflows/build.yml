@@ -13,8 +13,12 @@ permissions:
 
 jobs:
   verify:
-    name: Verify source and frontend
-    runs-on: ubuntu-latest
+    name: Verify (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
     steps:
       - name: Check out source and bundled assets
         uses: actions/checkout@v4
@@ -36,6 +40,9 @@ jobs:
       - name: Install Python dependencies
         run: python -m pip install -r requirements-dev.txt
 
+      - name: Run Python lint (ruff)
+        run: python -m ruff check routers services modules tests server.py runtime.py config.py db.py desktop_app.py launch.py
+
       - name: Run backend tests
         run: python -m pytest -q tests
 
@@ -43,11 +50,12 @@ jobs:
         working-directory: frontend
         run: npm ci
 
-      - name: Build and lint frontend
+      - name: Test, lint, and build frontend
         working-directory: frontend
         run: |
-          npm run build
+          npm run test
           npm run lint
+          npm run build
 
   build-windows:
     name: Package Windows
@@ -74,40 +82,19 @@ jobs:
 
       - name: Install build dependencies and build frontend
         run: |
-          python -m pip install -r requirements.txt
+          python -m pip install -r requirements-dev.txt
           cd frontend
           npm ci
           npm run build
 
-      - name: Package application
+      - name: Package application via spec
         shell: pwsh
-        run: >-
-          python -m PyInstaller --noconfirm --clean --windowed
-          --name "Clip Assassin"
-          --icon icon.ico
-          --add-data "frontend/dist;frontend/dist"
-          --add-data "presets;presets"
-          --add-data "templates;templates"
-          --collect-all webview
-          --collect-all keyring
-          --collect-all uvicorn
-          --collect-all fastapi
-          --hidden-import modules.master_ingest
-          --hidden-import modules.audio_tools
-          --hidden-import modules.export_tools
-          --hidden-import modules.magic_tools
-          --hidden-import modules.timeline_tools
-          --hidden-import modules.utility_tools
-          --hidden-import modules.badwords_tools
-          --hidden-import resolve_core
-          --hidden-import db
-          --hidden-import config
-          --hidden-import logger
-          --hidden-import exceptions
-          --hidden-import task_queue
-          --hidden-import ai_integration
-          --hidden-import plugin_system
-          desktop_app.py
+        run: python -m PyInstaller --noconfirm --clean "Clip Assassin.spec"
+
+      - name: Smoke test packaged Windows binary
+        shell: pwsh
+        run: |
+          & "dist/Clip Assassin/Clip Assassin.exe" --smoke-test
 
       - name: Create Windows archive
         shell: pwsh
@@ -144,39 +131,17 @@ jobs:
 
       - name: Install build dependencies and build frontend
         run: |
-          python -m pip install -r requirements.txt
+          python -m pip install -r requirements-dev.txt
           cd frontend
           npm ci
           npm run build
 
-      - name: Package application
-        run: >-
-          python -m PyInstaller --noconfirm --clean --windowed
-          --name "Clip Assassin"
-          --icon app_icon.icns
-          --add-data "frontend/dist:frontend/dist"
-          --add-data "presets:presets"
-          --add-data "templates:templates"
-          --collect-all webview
-          --collect-all keyring
-          --collect-all uvicorn
-          --collect-all fastapi
-          --hidden-import modules.master_ingest
-          --hidden-import modules.audio_tools
-          --hidden-import modules.export_tools
-          --hidden-import modules.magic_tools
-          --hidden-import modules.timeline_tools
-          --hidden-import modules.utility_tools
-          --hidden-import modules.badwords_tools
-          --hidden-import resolve_core
-          --hidden-import db
-          --hidden-import config
-          --hidden-import logger
-          --hidden-import exceptions
-          --hidden-import task_queue
-          --hidden-import ai_integration
-          --hidden-import plugin_system
-          desktop_app.py
+      - name: Package application via spec
+        run: python -m PyInstaller --noconfirm --clean "Clip Assassin.spec"
+
+      - name: Smoke test packaged macOS binary
+        run: |
+          "dist/Clip Assassin.app/Contents/MacOS/Clip Assassin" --smoke-test
 
       - name: Create macOS archive
         run: ditto -c -k --sequesterRsrc --keepParent "dist/Clip Assassin.app" "Clip-Assassin-macOS.zip"

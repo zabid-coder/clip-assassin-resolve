@@ -86,6 +86,11 @@ for router in (
 ):
     app.include_router(router)
 
+@app.api_route("/api/{path:path}", methods=["GET", "POST", "PUT", "DELETE", "PATCH"])
+def unknown_api_route(path: str):
+    raise HTTPException(404, "API endpoint not found")
+
+
 # Static React frontend serving
 base_dir = sys._MEIPASS if getattr(sys, "frozen", False) else _HERE
 frontend_dist = os.path.join(base_dir, "frontend", "dist")
