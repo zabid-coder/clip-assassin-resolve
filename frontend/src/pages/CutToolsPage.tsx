@@ -1,6 +1,26 @@
 import { Scissors, Target, MapPin, Flag } from 'lucide-react'
 import { ActionButton, FeatureCard, InputField, SelectField } from '../components/ui'
+import { usePersistedState } from '../hooks/usePersistedState'
 import type { AppContext } from '../types/api'
+
+const RESOLVE_COLORS = [
+  'Blue',
+  'Cyan',
+  'Green',
+  'Yellow',
+  'Red',
+  'Pink',
+  'Purple',
+  'Fuchsia',
+  'Rose',
+  'Lavender',
+  'Sky',
+  'Mint',
+  'Lemon',
+  'Sand',
+  'Cocoa',
+  'Cream',
+]
 
 interface Props {
   isDashboard: boolean
@@ -8,13 +28,21 @@ interface Props {
   toggleFavorite: (id: string) => void
   loading: Record<string, boolean>
   context: AppContext
-  runTask: (endpoint: string, payload: any, buttonId: string) => void
+  runTask: (endpoint: string, payload: Record<string, unknown>, buttonId: string) => unknown
 }
 
 export function CutToolsPage({ isDashboard, favorites, toggleFavorite, loading, context, runTask }: Props) {
+  const [timecodeInput, setTimecodeInput] = usePersistedState('timecodeInput', '')
+  const [cutClipName, setCutClipName] = usePersistedState('cutClipName', '')
+  const [cutMode, setCutMode] = usePersistedState('cutMode', 'Normal (Cut Inside)')
+  const [pickClipInput, setPickClipInput] = usePersistedState('pickClipInput', '')
+  const [markerColor, setMarkerColor] = usePersistedState('markerColor', 'All')
+  const [flagColor, setFlagColor] = usePersistedState('flagColor', 'Green')
+
   return (
     <div className="animate-in fade-in slide-in-from-bottom-4 duration-500 grid grid-cols-1 md:grid-cols-2 gap-5 items-start">
-      <FeatureCard hidden={isDashboard && !favorites.includes('timecode_cutter')}
+      <FeatureCard
+        hidden={isDashboard && !favorites.includes('timecode_cutter')}
         id="timecode_cutter"
         isFavorite={favorites.includes('timecode_cutter')}
         onToggleFavorite={() => toggleFavorite('timecode_cutter')}
@@ -30,38 +58,55 @@ export function CutToolsPage({ isDashboard, favorites, toggleFavorite, loading, 
           <textarea
             id="timecodeInput"
             aria-label="Time ranges"
-            defaultValue={localStorage.getItem('clipAssassin:timecodeInput') || ''}
-            onChange={e => localStorage.setItem('clipAssassin:timecodeInput', e.target.value)}
+            value={timecodeInput}
+            onChange={(e) => setTimecodeInput(e.target.value)}
             rows={3}
             className="w-full bg-black/40 border border-white/10 rounded-lg px-4 py-3 text-sm text-white/90 placeholder:text-white/30 focus:outline-none focus:border-brand-primary/50 transition-colors resize-none"
-            placeholder="00:01:30-00:02:00&#10;00:05:00-00:06:30"
+            placeholder={'00:01:30-00:02:00\n00:05:00-00:06:30'}
           />
           <div className="responsive-fields">
-            <InputField id="cutClipName" placeholder="Filter by clip name (optional)" />
-            <SelectField id="cutMode" options={['Normal (Cut Inside)', 'Reverse (Keep Inside)']} />
+            <InputField
+              id="cutClipName"
+              placeholder="Filter by clip name (optional)"
+              value={cutClipName}
+              onChange={setCutClipName}
+            />
+            <SelectField
+              id="cutMode"
+              label="Cut mode"
+              value={cutMode}
+              onChange={setCutMode}
+              options={['Normal (Cut Inside)', 'Reverse (Keep Inside)']}
+            />
           </div>
           <div className="flex justify-end gap-3 mt-2">
             <div className="tool-action-slot">
               <ActionButton
                 text="Execute Cut"
-                category="destructive" variant="primary"
+                category="destructive"
+                variant="primary"
                 isLoading={loading['cut']}
                 disabled={!context.current_timeline}
                 title={!context.current_timeline ? 'Requires an active timeline' : undefined}
-                onClick={() => {
-                  const timecodes = (document.getElementById('timecodeInput') as HTMLTextAreaElement).value
-                  const clipName = (document.getElementById('cutClipName') as HTMLInputElement).value
-                  const mode = (document.getElementById('cutMode') as HTMLSelectElement).value
-                  const reverse = mode.startsWith('Reverse')
-                  return runTask('cut', { timecodes, reverse, clip_name: clipName }, 'cut')
-                }}
+                onClick={() =>
+                  runTask(
+                    'cut',
+                    {
+                      timecodes: timecodeInput,
+                      reverse: cutMode.startsWith('Reverse'),
+                      clip_name: cutClipName,
+                    },
+                    'cut'
+                  )
+                }
               />
             </div>
           </div>
         </div>
       </FeatureCard>
 
-      <FeatureCard hidden={isDashboard && !favorites.includes('clip_picker')}
+      <FeatureCard
+        hidden={isDashboard && !favorites.includes('clip_picker')}
         id="clip_picker"
         isFavorite={favorites.includes('clip_picker')}
         onToggleFavorite={() => toggleFavorite('clip_picker')}
@@ -71,20 +116,27 @@ export function CutToolsPage({ isDashboard, favorites, toggleFavorite, loading, 
         category="neutral"
         helpText="List clip names or number ranges (e.g. '1-5, Interview, 10-15') to copy them to a new timeline."
       >
-        <InputField id="pickClipInput" placeholder="e.g. 1-5, Interview, 10-15" />
+        <InputField
+          id="pickClipInput"
+          placeholder="e.g. 1-5, Interview, 10-15"
+          value={pickClipInput}
+          onChange={setPickClipInput}
+        />
         <div className="mt-4">
           <ActionButton
             text="Pick Clips"
-            category="neutral" variant="secondary"
+            category="neutral"
+            variant="secondary"
             isLoading={loading['pick']}
             disabled={!context.current_timeline}
             title={!context.current_timeline ? 'Requires an active timeline' : undefined}
-            onClick={() => runTask('pick_clips', { names: (document.getElementById('pickClipInput') as HTMLInputElement).value }, 'pick')}
+            onClick={() => runTask('pick_clips', { names: pickClipInput }, 'pick')}
           />
         </div>
       </FeatureCard>
 
-      <FeatureCard hidden={isDashboard && !favorites.includes('markers_to_timeline')}
+      <FeatureCard
+        hidden={isDashboard && !favorites.includes('markers_to_timeline')}
         id="markers_to_timeline"
         isFavorite={favorites.includes('markers_to_timeline')}
         onToggleFavorite={() => toggleFavorite('markers_to_timeline')}
@@ -94,16 +146,24 @@ export function CutToolsPage({ isDashboard, favorites, toggleFavorite, loading, 
         category="neutral"
         helpText="Select a marker color to extract all marked clips into a new timeline."
       >
-        <SelectField id="markerColor" options={['All', 'Blue', 'Cyan', 'Green', 'Yellow', 'Red', 'Pink', 'Purple', 'Fuchsia', 'Rose', 'Lavender', 'Sky', 'Mint', 'Lemon', 'Sand', 'Cocoa', 'Cream']} />
+        <SelectField
+          id="markerColor"
+          label="Marker color"
+          value={markerColor}
+          onChange={setMarkerColor}
+          options={['All', ...RESOLVE_COLORS]}
+        />
         <ActionButton
           text="Extract Marked Clips"
-          category="neutral" variant="secondary"
+          category="neutral"
+          variant="secondary"
           isLoading={loading['markers']}
-          onClick={() => runTask('markers_to_timeline', { color: (document.getElementById('markerColor') as HTMLSelectElement).value }, 'markers')}
+          onClick={() => runTask('markers_to_timeline', { color: markerColor }, 'markers')}
         />
       </FeatureCard>
 
-      <FeatureCard hidden={isDashboard && !favorites.includes('flag_filter')}
+      <FeatureCard
+        hidden={isDashboard && !favorites.includes('flag_filter')}
         id="flag_filter"
         isFavorite={favorites.includes('flag_filter')}
         onToggleFavorite={() => toggleFavorite('flag_filter')}
@@ -113,14 +173,21 @@ export function CutToolsPage({ isDashboard, favorites, toggleFavorite, loading, 
         category="organize"
         helpText="Select a flag color to copy flagged clips to a new timeline."
       >
-        <SelectField id="flagColor" options={['Blue', 'Cyan', 'Green', 'Yellow', 'Red', 'Pink', 'Purple', 'Fuchsia', 'Rose', 'Lavender', 'Sky', 'Mint', 'Lemon', 'Sand', 'Cocoa', 'Cream']} />
+        <SelectField
+          id="flagColor"
+          label="Flag color"
+          value={flagColor}
+          onChange={setFlagColor}
+          options={RESOLVE_COLORS}
+        />
         <ActionButton
           text="Extract Flagged Clips"
-          category="organize" variant="secondary"
+          category="organize"
+          variant="secondary"
           isLoading={loading['flags']}
           disabled={!context.current_timeline}
           title={!context.current_timeline ? 'Requires an active timeline' : undefined}
-          onClick={() => runTask('filter_by_flag', { color: (document.getElementById('flagColor') as HTMLSelectElement).value }, 'flags')}
+          onClick={() => runTask('filter_by_flag', { color: flagColor }, 'flags')}
         />
       </FeatureCard>
     </div>

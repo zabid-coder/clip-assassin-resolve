@@ -109,3 +109,9 @@ input::placeholder,textarea::placeholder{color:#636f83!important}
 @media(max-width:767px){.app-header{padding:14px 16px}.header-context{flex-basis:100%;width:100%;gap:8px}.context-tile{min-height:54px;max-width:calc(50% - 4px)}.context-tile>svg{width:15px}.context-tile strong,.header-timeline select{font-size:11px!important}.resolve-status{margin-left:auto;min-width:155px;min-height:46px;padding:7px 10px}.resolve-status-icon{height:26px;width:26px}.resolve-status-copy>span{font-size:9px}.resolve-status-copy>strong{font-size:11px}.tool-action-slot,.tool-action-slot .action-button{width:100%;min-width:0}.field-heading{align-items:flex-start}.tool-settings-layout{gap:18px}}
 .preset-toolbar>select{flex:1 1 260px;min-width:min(100%,220px)}
 .selection-heading{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px 18px;font-size:12px;color:#bac3d2}.selection-heading>div{flex-shrink:0}
+/* v3.0 Live Timeline HUD & Deliver Render Queue */
+.header-hud{max-width:300px;flex:0 1 auto}
+.hud-metrics{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.hud-pill{display:inline-flex;align-items:center;gap:4px;font-size:11px;padding:2px 7px;border-radius:6px;background:#ffffff08;border:1px solid #ffffff12;color:#b8c2d4;white-space:nowrap}
+.render-queue-row{display:flex;flex-direction:column;gap:6px;padding:12px 14px;border-radius:11px;border:1px solid #ffffff0d;background:#0b0f14}
+.render-queue-meta{display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:12px}

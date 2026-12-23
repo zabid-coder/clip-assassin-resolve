@@ -138,7 +138,7 @@ export function ManualPage() {
 
   return <main className="manual-page">
     <header className="manual-hero">
-      <div className="manual-hero-mark"><BookOpen size={20}/><span>FIELD GUIDE</span><span className="manual-version">2.1.1</span></div>
+      <div className="manual-hero-mark"><BookOpen size={20}/><span>FIELD GUIDE</span><span className="manual-version">3.0.0</span></div>
       <h1>User Manual</h1>
       <p>Clear, practical instructions for preparing projects, working in Resolve and getting dependable results from Clip Assassin.</p>
       <label className="manual-search"><Search size={17}/><input aria-label="Search the user manual" placeholder="Search tools, tasks, settings…" value={query} onChange={event => setQuery(event.target.value)}/><kbd>⌘ K</kbd></label>

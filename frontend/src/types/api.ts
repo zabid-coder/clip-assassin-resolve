@@ -27,6 +27,7 @@ export interface TemplatesResponse {
 
 export interface ProjectStatsResponse {
   success: boolean
+  message?: string
   project_name: string
   timeline_count: number
   total_duration_seconds: number
@@ -41,6 +42,44 @@ export interface BadWordsScanResponse {
   total_markers: number
   total_marked_seconds: number
   summary: Record<string, { count: number; total_seconds: number }>
+}
+
+export interface RenderQueueJob {
+  id: string
+  name: string
+  status: string
+  progress: number
+  output_dir: string
+  format: string
+}
+
+export interface RenderStatusResponse {
+  success: boolean
+  message?: string
+  jobs: RenderQueueJob[]
+  total: number
+  completed: number
+  rendering: number
+  queued: number
+  failed: number
+}
+
+export interface RenderSummary {
+  total: number
+  rendering: number
+  queued: number
+  completed: number
+  failed: number
+}
+
+export interface WorkspaceSnapshot {
+  success: boolean
+  busy: boolean
+  status: AppStatus
+  context: AppContext
+  stats: AppStats
+  render_summary: RenderSummary
+  active_jobs: number
 }
 
 export interface AppContext {

@@ -15,31 +15,53 @@ interface Props {
   setAnimationsEnabled: (v: boolean) => void
   setFavorites: (v: string[]) => void
   setLogs: (v: any[]) => void
-  applyTheme: (theme: typeof themes[0]) => void
+  applyTheme: (theme: (typeof themes)[0]) => void
   addLog: (msg: string, type: 'info' | 'success' | 'error') => void
 }
 
-export function SettingsPage({ animationsEnabled, setAnimationsEnabled, setFavorites, setLogs, applyTheme, addLog }: Props) {
+export function SettingsPage({
+  animationsEnabled,
+  setAnimationsEnabled,
+  setFavorites,
+  setLogs,
+  applyTheme,
+  addLog,
+}: Props) {
   const [themeName, setThemeName] = useState(localStorage.getItem('appTheme') || 'Purple')
+
   return (
     <div className="animate-in fade-in slide-in-from-bottom-4 duration-500 space-y-5 mb-5">
-      <div className="section-heading"><div><h1>Settings</h1><p>Appearance and workspace preferences.</p></div></div>
+      <div className="section-heading">
+        <div>
+          <h1>Settings</h1>
+          <p>Appearance and workspace preferences.</p>
+        </div>
+      </div>
+
       <div className="bg-black/20 backdrop-blur-3xl border border-white/5 rounded-[20px] p-6 shadow-2xl">
         <h3 className="text-sm font-semibold mb-4 text-white/80 uppercase tracking-wider flex items-center gap-2">
           <Sparkles size={16} className="text-brand-primary" /> App Customization
         </h3>
         <div className="flex gap-4">
-          {themes.map(t => (
+          {themes.map((t) => (
             <button
+              type="button"
               key={t.name}
-              onClick={() => { applyTheme(t); setThemeName(t.name) }}
-              className={`w-8 h-8 rounded-full border-2 transition-all hover:scale-110 ${themeName === t.name ? 'border-white' : 'border-transparent'}`}
+              onClick={() => {
+                applyTheme(t)
+                setThemeName(t.name)
+              }}
+              className={`w-8 h-8 rounded-full border-2 transition-all hover:scale-110 ${
+                themeName === t.name ? 'border-white' : 'border-transparent'
+              }`}
               style={{ backgroundColor: t.primary }}
               title={t.name}
             />
           ))}
         </div>
-        <p className="text-xs text-white/40 mt-4">Select a theme color. It will automatically save and persist across sessions.</p>
+        <p className="text-xs text-white/40 mt-4">
+          Select a theme color. Preferences automatically save and persist across desktop and browser sessions.
+        </p>
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
@@ -54,19 +76,24 @@ export function SettingsPage({ animationsEnabled, setAnimationsEnabled, setFavor
                 <p className="text-xs text-white/40 mt-0.5">Toggle subtle motion and transitions</p>
               </div>
               <button
-                aria-label="Interface animations" role="switch" aria-checked={animationsEnabled}
+                type="button"
+                aria-label="Interface animations"
+                role="switch"
+                aria-checked={animationsEnabled}
                 onClick={() => setAnimationsEnabled(!animationsEnabled)}
-                className={`w-12 h-6 rounded-full transition-colors relative ${animationsEnabled ? 'bg-brand-primary' : 'bg-white/10'}`}
+                className={`w-12 h-6 rounded-full transition-colors relative ${
+                  animationsEnabled ? 'bg-brand-primary' : 'bg-white/10'
+                }`}
               >
-                <div className={`w-4 h-4 rounded-full bg-white absolute top-1 transition-all ${animationsEnabled ? 'left-7' : 'left-1'}`} />
+                <div
+                  className={`w-4 h-4 rounded-full bg-white absolute top-1 transition-all ${
+                    animationsEnabled ? 'left-7' : 'left-1'
+                  }`}
+                />
               </button>
             </div>
             <div className="pt-4 border-t border-white/5">
-              <ActionButton
-                text="Clear app activity"
-                variant="secondary"
-                onClick={() => setLogs([])}
-              />
+              <ActionButton text="Clear app activity" variant="secondary" onClick={() => setLogs([])} />
             </div>
           </div>
         </div>
@@ -76,10 +103,13 @@ export function SettingsPage({ animationsEnabled, setAnimationsEnabled, setFavor
             <Activity size={16} /> Danger Zone
           </h3>
           <div className="space-y-3">
-            <p className="text-xs text-white/40 mb-2">Reset the application if you encounter bugs or want a fresh start.</p>
+            <p className="text-xs text-white/40 mb-2">
+              Reset the application if you encounter bugs or want a fresh start.
+            </p>
             <ActionButton
               text="Reset Dashboard Defaults"
               variant="secondary"
+              requiresConfirm
               onClick={() => {
                 setFavorites([])
                 addLog('Dashboard reset to defaults', 'info')
@@ -88,8 +118,11 @@ export function SettingsPage({ animationsEnabled, setAnimationsEnabled, setFavor
             <ActionButton
               text="Factory Reset App"
               variant="secondary"
+              requiresConfirm
               onClick={() => {
-                Object.keys(localStorage).filter(key => key.startsWith('app') || key.startsWith('clipAssassin:')).forEach(key => localStorage.removeItem(key))
+                Object.keys(localStorage)
+                  .filter((key) => key.startsWith('app') || key.startsWith('clipAssassin:'))
+                  .forEach((key) => localStorage.removeItem(key))
                 window.location.reload()
               }}
             />
@@ -101,7 +134,9 @@ export function SettingsPage({ animationsEnabled, setAnimationsEnabled, setFavor
         <div className="bg-black/20 backdrop-blur-3xl border border-white/5 rounded-[20px] p-6 shadow-2xl md:col-span-2">
           <div className="grid md:grid-cols-2 gap-8">
             <div>
-              <h3 className="text-sm font-semibold mb-3 text-white/80 uppercase tracking-wider">Developer Contact</h3>
+              <h3 className="text-sm font-semibold mb-3 text-white/80 uppercase tracking-wider">
+                Developer Contact
+              </h3>
               <div className="space-y-3">
                 <div className="flex items-center gap-3 p-3 rounded-xl bg-black/20 border border-white/5">
                   <User size={16} className="text-brand-primary/70" />
@@ -120,9 +155,16 @@ export function SettingsPage({ animationsEnabled, setAnimationsEnabled, setFavor
               </div>
             </div>
             <div>
-              <h3 className="text-sm font-semibold mb-3 text-white/80 uppercase tracking-wider">About Clip Assassin</h3>
-              <p className="text-xs text-white/50 leading-relaxed mb-3">Clip Assassin is an advanced automation suite tailored specifically for DaVinci Resolve. Built to dramatically reduce repetitive tasks in professional post-production workflows.</p>
-              <p className="text-[10px] font-mono text-brand-primary bg-brand-primary/10 px-2 py-1 rounded inline-block">Version 2.1.1</p>
+              <h3 className="text-sm font-semibold mb-3 text-white/80 uppercase tracking-wider">
+                About Clip Assassin
+              </h3>
+              <p className="text-xs text-white/50 leading-relaxed mb-3">
+                Clip Assassin is an advanced automation suite tailored specifically for DaVinci Resolve. Built
+                to dramatically reduce repetitive tasks in professional post-production workflows.
+              </p>
+              <p className="text-[10px] font-mono text-brand-primary bg-brand-primary/10 px-2 py-1 rounded inline-block">
+                Version 3.0.0
+              </p>
             </div>
           </div>
         </div>
