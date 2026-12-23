@@ -163,7 +163,10 @@ def get_project_stats(core):
             nonlocal total_pool_clips, total_bins
             clips = folder.GetClipList()
             if clips:
-                total_pool_clips += len(clips)
+                for clip in clips:
+                    ctype = str(clip.GetClipProperty("Type") or "")
+                    if "Timeline" not in ctype and "Compound" not in ctype:
+                        total_pool_clips += 1
             subs = folder.GetSubFolderList()
             if subs:
                 total_bins += len(subs)

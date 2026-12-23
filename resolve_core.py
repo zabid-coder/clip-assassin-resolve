@@ -50,32 +50,6 @@ class ResolveConnection:
         self.project_manager = None
         self.connection_message = "Not connected"
 
-    def is_resolve_process_running(self):
-        try:
-            import subprocess
-            if sys.platform == "darwin":
-                output = subprocess.check_output(["pgrep", "-i", "resolve"]).decode()
-                return len(output.strip()) > 0
-            elif sys.platform == "win32":
-                output = subprocess.check_output(["tasklist"], creationflags=0x08000000).decode()
-                return "Resolve.exe" in output
-        except Exception:
-            return False
-        return False
-
-    def is_fuscript_running(self):
-        try:
-            import subprocess
-            if sys.platform == "darwin":
-                output = subprocess.check_output(["pgrep", "-i", "fuscript"]).decode()
-                return len(output.strip()) > 0
-            elif sys.platform == "win32":
-                output = subprocess.check_output(["tasklist"], creationflags=0x08000000).decode()
-                return "fuscript.exe" in output
-        except Exception:
-            return False
-        return False
-
     def connect(self):
         """
         Establish connection to DaVinci Resolve
@@ -230,61 +204,6 @@ class ResolveConnection:
     def cut_video(self, timecodes_text, reverse_mode=False, target_clip_name=""):
         return timeline_tools.cut_video(self, timecodes_text, reverse_mode, target_clip_name)
 
-    def parse_clip_numbers(self, text):
-        """
-        Parse clip number input like "1, 3, 5, 7-10, 15" into a sorted list of unique integers.
-
-        Supported formats:
-        - Single numbers: 1, 3, 5
-        - Ranges: 7-10 (expands to 7, 8, 9, 10)
-        - Mixed: 1, 3, 7-10, 15
-
-        Args:
-            text: String with clip numbers
-
-        Returns:
-            tuple: (sorted list of clip numbers, list of error strings)
-        """
-        numbers = set()
-        errors = []
-
-        # Replace different dash types for ranges inside tokens only
-        text = text.replace('\u2013', '-').replace('\u2014', '-')
-
-        # Split by comma or whitespace
-        tokens = [t.strip() for t in text.replace(',', ' ').split() if t.strip()]
-
-        for token in tokens:
-            if '-' in token:
-                parts = token.split('-')
-                if len(parts) == 2:
-                    try:
-                        start = int(parts[0])
-                        end = int(parts[1])
-                        if start < 1 or end < 1:
-                            errors.append(f"'{token}' — clip numbers must be 1 or greater")
-                            continue
-                        if start > end:
-                            errors.append(f"'{token}' — range start is greater than end")
-                            continue
-                        for n in range(start, end + 1):
-                            numbers.add(n)
-                    except ValueError:
-                        errors.append(f"'{token}' — invalid range format")
-                else:
-                    errors.append(f"'{token}' — invalid format")
-            else:
-                try:
-                    num = int(token)
-                    if num < 1:
-                        errors.append(f"'{token}' — clip number must be 1 or greater")
-                        continue
-                    numbers.add(num)
-                except ValueError:
-                    errors.append(f"'{token}' — not a valid number")
-
-        return sorted(numbers), errors
-
     def pick_clips_from_timeline(self, names_text):
         return timeline_tools.pick_clips_from_timeline(self, names_text)
 
@@ -308,8 +227,8 @@ class ResolveConnection:
     def filter_by_flag(self, target_color):
         return timeline_tools.filter_by_flag(self, target_color)
 
-    def apply_watermark_track(self, image_path):
-        return timeline_tools.apply_watermark_track(self, image_path)
+    def apply_watermark_track(self, image_path, position="top-right", scale=0.17, opacity=100.0, margin_pct=5.0):
+        return timeline_tools.apply_watermark_track(self, image_path, position, scale, opacity, margin_pct)
 
     def scan_badwords_markers(self):
         return badwords_tools.scan_markers(self)
@@ -327,8 +246,8 @@ class ResolveConnection:
     def get_project_stats_detail(self):
         return utility_tools.get_project_stats(self)
 
-    def add_adjustment_layer(self):
-        return magic_tools.add_adjustment_layer(self)
+    def add_adjustment_layer(self, track_index=5, duration_seconds=5.0):
+        return magic_tools.add_adjustment_layer(self, track_index, duration_seconds)
 
     def export_shotlist_doc(self, format, output_path, template_path=""):
         return export_tools.export_shotlist_doc(self, format, output_path, template_path)
@@ -340,11 +259,8 @@ class ResolveConnection:
     def get_render_status(self):
         return audio_tools.get_render_status(self)
 
-    def detect_silence(self, threshold_db=-40, min_silence_ms=500, padding_ms=100):
-        return audio_tools.detect_silence(self, threshold_db, min_silence_ms, padding_ms)
-
-    def export_csv_data(self, output_path):
-        return export_tools.export_csv_data(self, output_path)
+    def detect_silence(self, threshold_db=-40, min_silence_ms=500, padding_ms=100, timeout_seconds=600, lock=None):
+        return audio_tools.detect_silence(self, threshold_db, min_silence_ms, padding_ms, timeout_seconds, lock=lock)
 
     def _timeline_exists(self, name):
         """Check if a timeline with given name exists"""
@@ -410,8 +326,8 @@ class ResolveConnection:
     def auto_sync_audio(self):
         return magic_tools.auto_sync_audio(self)
             
-    def add_quick_title(self, text="New Title"):
-        return magic_tools.add_quick_title(self, text)
+    def add_quick_title(self, text="New Title", font_size=None, color=None):
+        return magic_tools.add_quick_title(self, text, font_size, color)
 
     def generate_subtitles(self):
         if not self.project or not self.project.GetCurrentTimeline():
@@ -421,9 +337,6 @@ class ResolveConnection:
             return bool(ok), "Subtitles generated." if ok else "Subtitle generation failed. This requires Resolve Studio and supported audio."
         except Exception as exc:
             return False, f"Subtitle generation unavailable: {exc}"
-
-    def upload_to_youtube(self):
-        return False, "YouTube upload requires an OAuth connection, which this app does not have. Export the video and upload it in YouTube Studio."
 
     def asset_directory(self):
         import db
@@ -551,10 +464,10 @@ class ResolveConnection:
         except Exception as e:
             return False, f"Error switching timeline: {e}"
 
-    def run_master_ingest(self, master_folder_path: str):
+    def run_master_ingest(self, master_folder_path: str, plan=None, lock=None):
         """Automate project creation, Media Pool bin setup, and Timeline generation from Master Folder"""
         from modules import master_ingest
-        return master_ingest.process_master_ingest(self, master_folder_path)
+        return master_ingest.process_master_ingest(self, master_folder_path, plan=plan, lock=lock)
 
     def run_create_master_folder(self, parent_dir: str, project_name: str, client_name: str = "", project_type: str = "Standard Video", custom_date: str = ""):
         """Create a Post Haste style standardized Master Folder template on disk"""

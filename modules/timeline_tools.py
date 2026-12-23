@@ -76,9 +76,11 @@ def merge_timelines(core, names_text):
     if not new: return False, "Could not create merged timeline."
     core.project.SetCurrentTimeline(new)
     new.SetSetting("useCustomSettings", "1")
-    new.SetSetting("timelineFrameRate", fps)
+    new.SetSetting("timelineFrameRate", str(fps))
     for key in ("timelineResolutionWidth", "timelineResolutionHeight"):
-        new.SetSetting(key, sources[0].GetSetting(key))
+        val = sources[0].GetSetting(key)
+        if val is not None:
+            new.SetSetting(key, str(val))
     for info in clips:
         if not core.media_pool.AppendToTimeline([info]):
             if original: core.project.SetCurrentTimeline(original)
@@ -108,72 +110,127 @@ def filter_by_flag(core, target_color):
     if not matched: return False, f"No clips found with {target_color} flags."
     return _extract_items(core, timeline, matched, f"Extracted {target_color} Flags")
 
-def apply_watermark_track(core, image_path):
+def apply_watermark_track(
+    core,
+    image_path,
+    position="top-right",
+    scale=0.17,
+    opacity=100.0,
+    margin_pct=5.0,
+):
     import os
     try:
         if not os.path.exists(image_path):
             return False, "Image file not found."
-            
+        if position not in ("top-right", "top-left", "bottom-right", "bottom-left", "center"):
+            return False, "Choose top-right, top-left, bottom-right, bottom-left, or center."
+        if not (0.05 <= float(scale) <= 1.0):
+            return False, "Watermark scale must be between 0.05 and 1.0."
+        if not (5.0 <= float(opacity) <= 100.0):
+            return False, "Watermark opacity must be between 5 and 100."
+        if not (0.0 <= float(margin_pct) <= 30.0):
+            return False, "Watermark margin must be between 0 and 30 percent."
+
         timeline = core.project.GetCurrentTimeline()
-        if not timeline: return False, "No timeline open."
-        
+        if not timeline:
+            return False, "No timeline open."
+
         media_storage = core.resolve.GetMediaStorage()
-        items = media_storage.AddItemListToMediaPool(image_path)
-        if not items: return False, "Could not import image."
-        
-        timeline.AddTrack("video")
+        items = media_storage.AddItemListToMediaPool([image_path])
+        if not items:
+            return False, "Could not import watermark image into Media Pool."
+        watermark_mpi = items[0]
+
+        if not timeline.AddTrack("video"):
+            return False, "Could not create a new video track for the watermark overlay."
         top_track = timeline.GetTrackCount("video")
-        
-        start_frame = timeline.GetStartFrame()
-        end_frame = timeline.GetEndFrame()
-        current_record = start_frame
-        
-        all_appended_items = []
-        
-        while current_record < end_frame:
-            remaining = end_frame - current_record
-            appended = core.media_pool.AppendToTimeline([{
-                "mediaPoolItem": items[0],
+
+        start_frame = int(timeline.GetStartFrame())
+        end_frame = int(timeline.GetEndFrame())
+        if end_frame <= start_frame:
+            return False, "Timeline is empty."
+
+        # Determine still duration once and build batch append list
+        still_frames = 0
+        try:
+            props = watermark_mpi.GetClipProperty() or {}
+            still_frames = int(float(props.get("Frames") or 0))
+        except Exception:
+            still_frames = 0
+        fps = float(timeline.GetSetting("timelineFrameRate") or 30.0)
+        chunk_frames = still_frames if still_frames > 0 else max(1, int(round(fps * 5)))
+
+        descriptors = []
+        cursor = start_frame
+        while cursor < end_frame:
+            seg_len = min(chunk_frames, end_frame - cursor)
+            descriptors.append({
+                "mediaPoolItem": watermark_mpi,
                 "startFrame": 0,
-                "endFrame": remaining,
+                "endFrame": seg_len,
                 "trackIndex": top_track,
-                "recordFrame": current_record
-            }])
-            
-            if not appended or len(appended) == 0:
+                "recordFrame": cursor,
+            })
+            cursor += seg_len
+
+        all_appended_items = []
+        # Append in batches of 50 to avoid excessive IPC roundtrips while respecting Resolve limits
+        for idx in range(0, len(descriptors), 50):
+            batch = descriptors[idx:idx + 50]
+            appended = core.media_pool.AppendToTimeline(batch)
+            if not appended:
                 break
-                
             all_appended_items.extend(appended)
-            
-            clip_duration = appended[0].GetDuration()
-            if clip_duration <= 0:
-                break
-                
-            current_record += clip_duration
-            
-        if all_appended_items:
-            compound_clip = timeline.CreateCompoundClip(all_appended_items, {"name": "Watermark Overlay"})
-            
-            # Apply dynamic transform based on timeline resolution
-            try:
-                w = float(timeline.GetSetting("timelineResolutionWidth") or 1920.0)
-                h = float(timeline.GetSetting("timelineResolutionHeight") or 1080.0)
-                
-                zoom = 0.170
-                # Scale Pan and Tilt proportionally from the 1920x1080 baseline
-                pan = 725.0 * (w / 1920.0)
-                tilt = 380.0 * (h / 1080.0)
-                
-                if compound_clip:
-                    compound_clip.SetProperty("ZoomX", zoom)
-                    compound_clip.SetProperty("ZoomY", zoom)
-                    compound_clip.SetProperty("Pan", pan)
-                    compound_clip.SetProperty("Tilt", tilt)
-            except Exception:
-                pass
-            
-        if not all_appended_items or current_record < end_frame:
+
+        covered = sum(int(item.GetDuration()) for item in all_appended_items)
+        if not all_appended_items or covered < (end_frame - start_frame):
             return False, "Watermark could not cover the full timeline. Inspect the new overlay track."
-        return True, f"Watermark added on Track {top_track}."
+
+        target_item = (
+            timeline.CreateCompoundClip(all_appended_items, {"name": "Watermark Overlay"})
+            if len(all_appended_items) > 1
+            else all_appended_items[0]
+        )
+        if not target_item:
+            return False, "Watermark clips were added, but Resolve could not create the compound clip."
+
+        w = float(timeline.GetSetting("timelineResolutionWidth") or 1920.0)
+        h = float(timeline.GetSetting("timelineResolutionHeight") or 1080.0)
+        zoom = float(scale)
+        margin_x = w * (float(margin_pct) / 100.0)
+        margin_y = h * (float(margin_pct) / 100.0)
+        offset_x = max(0.0, (w * (1.0 - zoom) / 2.0) - margin_x)
+        offset_y = max(0.0, (h * (1.0 - zoom) / 2.0) - margin_y)
+
+        pan_map = {
+            "top-right": (offset_x, offset_y),
+            "top-left": (-offset_x, offset_y),
+            "bottom-right": (offset_x, -offset_y),
+            "bottom-left": (-offset_x, -offset_y),
+            "center": (0.0, 0.0),
+        }
+        pan, tilt = pan_map[position]
+
+        transform_props = {
+            "ZoomX": zoom,
+            "ZoomY": zoom,
+            "Pan": round(pan, 2),
+            "Tilt": round(tilt, 2),
+            "Opacity": float(opacity),
+        }
+        failed_props = []
+        for prop_key, prop_val in transform_props.items():
+            if target_item.SetProperty(prop_key, prop_val) is False:
+                failed_props.append(prop_key)
+        if failed_props:
+            return (
+                False,
+                f"Watermark added on Track {top_track}, but Resolve rejected transform properties: {', '.join(failed_props)}.",
+            )
+
+        return (
+            True,
+            f"Watermark added on Track {top_track} ({position}, scale {int(round(zoom * 100))}%, opacity {int(round(float(opacity)))}%).",
+        )
     except Exception as e:
         return False, f"Error: {str(e)}"

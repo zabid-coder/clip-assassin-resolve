@@ -95,34 +95,6 @@ def generate_youtube_chapters(core):
     except Exception as e:
         return False, f"Error: {str(e)}"
 
-def export_csv_data(core, output_path):
-    import csv
-    try:
-        timeline = core.project.GetCurrentTimeline()
-        if not timeline: return False, "No timeline open."
-        
-        items = timeline.GetItemListInTrack("video", 1)
-        if not items: return False, "No video clips found."
-        
-        with open(output_path, 'w', newline='', encoding='utf-8') as f:
-            writer = csv.writer(f)
-            writer.writerow(["Index", "Clip Name", "Source Start TC", "Duration (Frames)", "Color", "Flags"])
-            
-            for i, item in enumerate(items, 1):
-                name = item.GetName()
-                duration = item.GetDuration()
-                color = item.GetClipColor()
-                flags = ", ".join(item.GetFlagList()) if item.GetFlagList() else ""
-                
-                mpi = item.GetMediaPoolItem()
-                source_tc = mpi.GetClipProperty("Start TC") if mpi else ""
-                
-                writer.writerow([i, name, source_tc, duration, color, flags])
-                
-        return True, f"✓ Exported {len(items)} clips data to:\n{output_path}"
-    except Exception as e:
-        return False, f"Error: {str(e)}"
-
 def frames_to_tc(frames, fps=30):
     from time_parser import frames_to_timecode
     return frames_to_timecode(frames, fps)

@@ -10,6 +10,7 @@ from typing import List, Dict, Any, Tuple
 
 logger = logging.getLogger("clip_assassin.master_ingest")
 
+from contextlib import nullcontext
 from services.ingest_plan import SUPPORTED_EXTENSIONS, IGNORED_FOLDERS, plan_ingest
 
 def get_versioned_project_name(base_name: str, existing_projects: list[str]) -> str:
@@ -22,12 +23,13 @@ def get_versioned_project_name(base_name: str, existing_projects: list[str]) -> 
         version += 1
     return f"{base_name}_v{version}"
 
-def ensure_resolve_running(core) -> tuple[bool, str]:
-    success, msg = core.connect()
+def ensure_resolve_running(core, lock=None) -> tuple[bool, str]:
+    guard = lock if lock is not None else nullcontext()
+    with guard:
+        success, msg = core.connect()
     if success:
         return True, "Connected to DaVinci Resolve."
-    
-    # Attempt OS launch using AppleScript to bypass macOS LaunchServices error -54
+
     try:
         if sys.platform == "darwin":
             res = subprocess.run(["osascript", "-e", 'tell application "DaVinci Resolve" to activate'], capture_output=True)
@@ -37,7 +39,8 @@ def ensure_resolve_running(core) -> tuple[bool, str]:
                     subprocess.Popen(["open", "-a", "DaVinci Resolve"])
         elif sys.platform == "win32":
             win_paths = [
-                r"C:\Program Files\Blackmagic Design\DaVinci Resolve\Resolve.exe"
+                r"C:\Program Files\Blackmagic Design\DaVinci Resolve\Resolve.exe",
+                os.path.join(os.environ.get("ProgramFiles", r"C:\Program Files"), "Blackmagic Design", "DaVinci Resolve", "Resolve.exe"),
             ]
             launched = False
             for p in win_paths:
@@ -46,19 +49,21 @@ def ensure_resolve_running(core) -> tuple[bool, str]:
                     launched = True
                     break
             if not launched:
-                os.system('start "" "DaVinci Resolve"')
+                return False, "DaVinci Resolve executable not found. Open DaVinci Resolve manually and reconnect."
         else:
             subprocess.Popen(["resolve"])
     except Exception as e:
         return False, f"Failed to launch Resolve: {str(e)}"
-    
-    # Poll for connection up to 35s
+
+    # Poll for connection up to 35s without holding native_lock during sleep
     for _ in range(35):
+        checkpoint(None, None)
         time.sleep(1)
-        success, msg = core.connect()
+        with guard:
+            success, msg = core.connect()
         if success:
             return True, "Resolve started and connected successfully."
-            
+
     return False, "Could not connect to DaVinci Resolve. Please ensure DaVinci Resolve is open, and close any open dialogs/modal windows (like 'Add Project Library' or 'Preferences') inside Resolve."
 
 def create_master_folder_structure(parent_dir: str, project_name: str, client_name: str = "", project_type: str = "Standard Video", custom_date: str = "") -> tuple[bool, str, str]:
@@ -132,106 +137,103 @@ def create_master_folder_structure(parent_dir: str, project_name: str, client_na
     except Exception as e:
         return False, f"Failed to create Master Folder: {str(e)}", ""
 
-def process_master_ingest(core, master_folder_path: str) -> tuple[bool, str]:
+def process_master_ingest(core, master_folder_path: str, plan: dict | None = None, lock=None) -> tuple[bool, str]:
+    guard = lock if lock is not None else nullcontext()
     if not master_folder_path or not os.path.isdir(master_folder_path):
         return False, f"Invalid master folder path: '{master_folder_path}'"
-    
-    try:
-        plan = plan_ingest(master_folder_path)
-    except (ValueError, OSError) as exc:
-        return False, str(exc)
-    if not plan['groups']:
-        return False, 'No supported footage found. No Resolve project was created.'
-    master_folder_path = plan['root']
 
-    connected, conn_msg = ensure_resolve_running(core)
+    if plan is None:
+        try:
+            plan = plan_ingest(master_folder_path)
+        except (ValueError, OSError) as exc:
+            return False, str(exc)
+    if not plan["groups"]:
+        return False, "No supported footage found. No Resolve project was created."
+    master_folder_path = plan["root"]
+
+    connected, conn_msg = ensure_resolve_running(core, lock=lock)
     if not connected:
         return False, conn_msg
-    
-    pm = core.project_manager
-    if not pm:
-        return False, "Could not access Resolve Project Manager."
-    
-    base_project_name = os.path.basename(os.path.normpath(master_folder_path))
-    
-    # Keep the user's active project library; ingest must not switch databases.
-    # Project Library Selection
-    # 2. Project Creation & Versioning
-    existing_projects = pm.GetProjectListInCurrentFolder() or []
-    target_project_name = get_versioned_project_name(base_project_name, existing_projects)
-    
-    project = pm.CreateProject(target_project_name)
-    if not project:
-        return False, f"Failed to create/open project: '{target_project_name}'"
-    
-    core.project = project
-    
-    # Set Working Folders (Project media location, CacheClip, Gallery) to Master Folder
-    try:
-        project.SetSetting("projectMediaLocation", master_folder_path)
-        cache_dir = os.path.join(master_folder_path, "CacheClip")
-        gallery_dir = os.path.join(master_folder_path, ".gallery")
-        os.makedirs(cache_dir, exist_ok=True)
-        os.makedirs(gallery_dir, exist_ok=True)
-        project.SetSetting("perfCacheClipsLocation", cache_dir)
-        project.SetSetting("colorGalleryStillsLocation", gallery_dir)
-    except Exception as e:
-        logger.info(f"Working Folders setting note: {e}")
 
-    core.media_pool = project.GetMediaPool()
-    media_pool = core.media_pool
-    if not media_pool:
-        return False, "Could not access Media Pool in new project."
-    
-    root_folder = media_pool.GetRootFolder()
-    created_timelines = []
-    
-    # 3. Create 'Projects' Bin under Master to hold all generated Timelines
-    projects_bin = media_pool.AddSubFolder(root_folder, "Projects")
-    
-    # Mirror the physical grouping, including camera/day levels, without flattening cards.
-    bins = {(): root_folder}
-    failures = []
-    for group_index, group in enumerate(plan['groups']):
-        checkpoint(15 + group_index / max(1, len(plan['groups'])) * 75,
-                   f"Importing {group_index + 1}/{len(plan['groups'])}: {group['folder']}")
-        parts = tuple(group['parts']) or ('Loose Media',)
-        parent = root_folder
-        for depth in range(1, len(parts) + 1):
-            key = parts[:depth]
-            if key not in bins:
-                bins[key] = media_pool.AddSubFolder(parent, parts[depth - 1])
-            parent = bins[key]
-            if not parent:
-                return False, f"Could not create bin for {group['folder']}. Partial project retained."
-        media_pool.SetCurrentFolder(parent)
-        imported_items = media_pool.ImportMedia(group['files']) or []
-        if isinstance(imported_items, dict):
-            imported_items = list(imported_items.values())
-        if len(imported_items) != len(group['files']):
-            failures.append(f"{group['folder']}: imported {len(imported_items)}/{len(group['files'])} files")
-        if imported_items:
-            if not projects_bin:
-                return False, 'Could not create Projects bin. Partial project retained.'
-            media_pool.SetCurrentFolder(projects_bin)
-            timeline = media_pool.CreateTimelineFromClips(group['timeline'], imported_items)
-            if timeline:
-                created_timelines.append(group['timeline'])
+    with guard:
+        pm = core.project_manager
+        if not pm:
+            return False, "Could not access Resolve Project Manager."
+
+        base_project_name = os.path.basename(os.path.normpath(master_folder_path))
+        existing_projects = pm.GetProjectListInCurrentFolder() or []
+        target_project_name = get_versioned_project_name(base_project_name, existing_projects)
+
+        project = pm.CreateProject(target_project_name)
+        if not project:
+            return False, f"Failed to create/open project: '{target_project_name}'"
+
+        core.project = project
+
+        try:
+            project.SetSetting("projectMediaLocation", master_folder_path)
+            cache_dir = os.path.join(master_folder_path, "CacheClip")
+            gallery_dir = os.path.join(master_folder_path, ".gallery")
+            os.makedirs(cache_dir, exist_ok=True)
+            os.makedirs(gallery_dir, exist_ok=True)
+            project.SetSetting("perfCacheClipsLocation", cache_dir)
+            project.SetSetting("colorGalleryStillsLocation", gallery_dir)
+        except Exception as e:
+            logger.info(f"Working Folders setting note: {e}")
+
+        core.media_pool = project.GetMediaPool()
+        media_pool = core.media_pool
+        if not media_pool:
+            return False, "Could not access Media Pool in new project."
+
+        root_folder = media_pool.GetRootFolder()
+        created_timelines = []
+        projects_bin = media_pool.AddSubFolder(root_folder, "Projects")
+
+        bins = {(): root_folder}
+        failures = []
+        for group_index, group in enumerate(plan["groups"]):
+            checkpoint(
+                15 + group_index / max(1, len(plan["groups"])) * 75,
+                f"Importing {group_index + 1}/{len(plan['groups'])}: {group['folder']}",
+            )
+            parts = tuple(group["parts"]) or ("Loose Media",)
+            parent = root_folder
+            for depth in range(1, len(parts) + 1):
+                key = parts[:depth]
+                if key not in bins:
+                    bins[key] = media_pool.AddSubFolder(parent, parts[depth - 1])
+                parent = bins[key]
+                if not parent:
+                    return False, f"Could not create bin for {group['folder']}. Partial project retained."
+            media_pool.SetCurrentFolder(parent)
+            imported_items = media_pool.ImportMedia(group["files"]) or []
+            if isinstance(imported_items, dict):
+                imported_items = list(imported_items.values())
+            if len(imported_items) != len(group["files"]):
+                failures.append(f"{group['folder']}: imported {len(imported_items)}/{len(group['files'])} files")
+            if imported_items:
+                if not projects_bin:
+                    return False, "Could not create Projects bin. Partial project retained."
+                media_pool.SetCurrentFolder(projects_bin)
+                timeline = media_pool.CreateTimelineFromClips(group["timeline"], imported_items)
+                if timeline:
+                    created_timelines.append(group["timeline"])
+                else:
+                    failures.append(f"Could not create {group['timeline']}")
+        if plan["audio_files"]:
+            music_bin = media_pool.AddSubFolder(root_folder, "Audio & Music")
+            if not music_bin:
+                failures.append("Could not create Audio & Music bin")
             else:
-                failures.append(f"Could not create {group['timeline']}")
-    if plan['audio_files']:
-        music_bin = media_pool.AddSubFolder(root_folder, 'Audio & Music')
-        if not music_bin:
-            failures.append('Could not create Audio & Music bin')
-        else:
-            media_pool.SetCurrentFolder(music_bin)
-            imported_audio = media_pool.ImportMedia(plan['audio_files']) or []
-            if len(imported_audio) != len(plan['audio_files']):
-                failures.append(f"Audio: imported {len(imported_audio)}/{len(plan['audio_files'])} files")
+                media_pool.SetCurrentFolder(music_bin)
+                imported_audio = media_pool.ImportMedia(plan["audio_files"]) or []
+                if len(imported_audio) != len(plan["audio_files"]):
+                    failures.append(f"Audio: imported {len(imported_audio)}/{len(plan['audio_files'])} files")
 
-    pm.SaveProject()
+        pm.SaveProject()
     if failures:
-        return False, f"Project '{target_project_name}' partially completed with {len(created_timelines)} timelines. " + '; '.join(failures)
+        return False, f"Project '{target_project_name}' partially completed with {len(created_timelines)} timelines. " + "; ".join(failures)
     if not created_timelines:
         return False, f"Project '{target_project_name}' was created, but no supported footage was imported. Check media folders and codecs."
     return True, f"✓ Successfully created project '{target_project_name}' with {len(created_timelines)} Card Timelines inside Projects Bin: {', '.join(created_timelines)}"
