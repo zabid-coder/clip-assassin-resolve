@@ -1,4 +1,5 @@
 """Task 2 tests: centralized path safety, atomic library saves, and integrations hardening."""
+import sys
 from pathlib import Path
 from unittest import mock
 import pytest
@@ -16,10 +17,14 @@ def test_path_safety_rejects_dangerous_and_wrong_ext(tmp_path):
         validate_user_path("bad\x00path.json", kind="write_file", allowed_exts=(".json",))
 
     # Reject writing into sensitive OS directories
-    with pytest.raises(ValueError):
-        validate_user_path("/etc/passwd.json", kind="write_file", allowed_exts=(".json",))
-    with pytest.raises(ValueError):
-        validate_user_path("/System/Library/test.json", kind="write_file", allowed_exts=(".json",))
+    protected_paths = (
+        [r"C:\Windows\System32\evil.json", r"C:\Program Files\evil.json"]
+        if sys.platform == "win32"
+        else ["/etc/passwd.json", "/System/Library/test.json"]
+    )
+    for blocked in protected_paths:
+        with pytest.raises(ValueError):
+            validate_user_path(blocked, kind="write_file", allowed_exts=(".json",))
 
     # Reject wrong extension
     bad_file = tmp_path / "script.sh"

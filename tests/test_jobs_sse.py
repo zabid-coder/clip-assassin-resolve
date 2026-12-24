@@ -35,6 +35,7 @@ def test_job_manager_sse_subscriber_receives_lifecycle_events(tmp_path):
             unsubscribe()
 
     asyncio.run(scenario())
+    manager.pool.shutdown(wait=True)
     assert len(manager._subscribers) == 0
 
 

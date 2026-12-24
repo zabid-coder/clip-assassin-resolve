@@ -39,7 +39,10 @@ def test_card_storage_stays_together_and_parent_loose_files_separate(tmp_path):
 def test_skips_generated_files_and_links_imports_audio_once(tmp_path):
     file=media(tmp_path,'Camera/Card 01/c.mov')
     media(tmp_path,'Exports/out.mov');media(tmp_path,'.hidden/secret.mov');media(tmp_path,'Audio/recording.wav')
-    (tmp_path/'Camera'/'Card 01'/'alias.mov').symlink_to(file)
+    try:
+        (tmp_path/'Camera'/'Card 01'/'alias.mov').symlink_to(file)
+    except OSError:
+        pass
     (tmp_path/'Camera'/'duplicate.mov').hardlink_to(file)
     result=plan_ingest(tmp_path)
     assert result['file_count']==1

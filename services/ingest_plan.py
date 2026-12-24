@@ -101,7 +101,7 @@ def plan_ingest(folder, separate_stills: bool = False):
         if identity in seen:
             return None
         seen.add(identity)
-        signatures.append((str(file.relative_to(root)), stat.st_size, stat.st_mtime_ns))
+        signatures.append((file.relative_to(root).as_posix(), stat.st_size, stat.st_mtime_ns))
         return stat.st_size
 
     def add_footage(file: Path, owner: Path):
@@ -216,7 +216,7 @@ def plan_ingest(folder, separate_stills: bool = False):
         file_entries = groups[path]
         files = [f for f, _ in file_entries]
         total_bytes = sum(sz for _, sz in file_entries)
-        folder_label = str(relative) if relative.parts else "."
+        folder_label = relative.as_posix() if relative.parts else "."
         group_id = hashlib.sha1(folder_label.encode("utf-8")).hexdigest()[:12]
         result.append({
             "id": group_id,
@@ -234,7 +234,7 @@ def plan_ingest(folder, separate_stills: bool = False):
         relative = path.relative_to(root)
         file_entries = nested_audio_map[path]
         nested_audio.append({
-            "folder": str(relative),
+            "folder": relative.as_posix(),
             "parts": list(relative.parts),
             "files": [f for f, _ in file_entries],
             "file_count": len(file_entries),

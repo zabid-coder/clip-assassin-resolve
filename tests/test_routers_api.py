@@ -1,6 +1,8 @@
 """Task 5 tests: modular FastAPI routers, /api/workspace, /api/events SSE, and path safety."""
 from pathlib import Path
+import sys
 from unittest import mock
+from urllib.parse import urlencode
 
 from fastapi.testclient import TestClient
 import server
@@ -50,13 +52,14 @@ def test_legacy_upload_youtube_removed_and_openai_clear_works(monkeypatch):
 def test_path_safety_enforced_on_export_import_open_folder_and_fonts(tmp_path):
     with TestClient(server.app) as client:
         first_id = client.get("/api/templates").json()["templates"][0]["id"]
+        blocked_path = r"C:\Windows\System32\evil.json" if sys.platform == "win32" else "/etc/evil.json"
         # Reject non-.json export and protected system path
-        assert client.post(f"/api/templates/export?template_id={first_id}&filepath=/etc/evil.json").status_code == 400
-        assert client.post(f"/api/templates/export?template_id={first_id}&filepath={tmp_path / 'out.sh'}").status_code == 400
+        assert client.post("/api/templates/export?" + urlencode({"template_id": first_id, "filepath": blocked_path})).status_code == 400
+        assert client.post("/api/templates/export?" + urlencode({"template_id": first_id, "filepath": str(tmp_path / "out.sh")})).status_code == 400
 
         # Valid export works
         good = tmp_path / "good.json"
-        ok = client.post(f"/api/templates/export?template_id={first_id}&filepath={good}")
+        ok = client.post("/api/templates/export?" + urlencode({"template_id": first_id, "filepath": str(good)}))
         assert ok.status_code == 200
         assert good.is_file()
 
